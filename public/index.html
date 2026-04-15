@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Страхування життя та здоров'я</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        button { margin: 5px; }
+        .admin-panel { background: #f0f0f0; padding: 10px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Система страхування життя та здоров'я</h1>
+
+    <div>
+        <label>Ваша роль: </label>
+        <select id="roleSelect">
+            <option value="user">Користувач</option>
+            <option value="admin">Адміністратор</option>
+        </select>
+        <button onclick="setRole()">Встановити роль</button>
+    </div>
+    <hr/>
+
+    <div class="admin-panel" id="adminPanel" style="display:none;">
+        <h3>Адмін панель: управління полісами</h3>
+        <input type="hidden" id="policyId">
+        <p>Номер поліса: <input id="policyNumber" /></p>
+        <p>Сума страхування: <input id="sumInsured" type="number" /></p>
+        <p>ID клієнта: <input id="clientId" type="number" /></p>
+        <button onclick="savePolicy()">Зберегти поліс</button>
+        <button onclick="resetForm()">Скинути</button>
+    </div>
+
+    <h2>Список полісів</h2>
+    <table id="policiesTable">
+        <thead>
+            <tr><th>ID</th><th>Номер поліса</th><th>Сума</th><th>Клієнт ID</th><th id="actionHeader">Дії</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <script>
+        let currentRole = "user";
+
+        async function setRole() {
+            currentRole = document.getElementById("roleSelect").value;
+            const adminPanel = document.getElementById("adminPanel");
+            const actionHeader = document.getElementById("actionHeader");
+            if (currentRole === "admin") {
+                adminPanel.style.display = "block";
+                actionHeader.style.display = "table-cell";
+            } else {
+                adminPanel.style.display = "none";
+                actionHeader.style.display = "none";
+            }
+            await loadPolicies();
+        }
+
+        async function loadPolicies() {
+            const response = await fetch("/api/policies", {
+                headers: { "X-Role": currentRole }
+            });
+            const policies = await response.json();
+            const tbody = document.querySelector("#policiesTable tbody");
+            tbody.innerHTML = "";
+            policies.forEach(p => {
+                const row = tbody.insertRow();
+                row.insertCell(0).innerText = p.id;
+                row.insertCell(1).innerText = p.policy_number;
+                row.insertCell(2).innerText = p.sum_insured;
+                row.insertCell(3).innerText = p.client_id;
+                if (currentRole === "admin") {
+                    const actionCell = row.insertCell(4);
+                    const editBtn = document.createElement("button");
+                    editBtn.innerText = "Редагувати";
+                    editBtn.onclick = () => fillForm(p);
+                    const delBtn = document.createElement("button");
+                    delBtn.innerText = "Видалити";
+                    delBtn.onclick = () => deletePolicy(p.id);
+                    actionCell.appendChild(editBtn);
+                    actionCell.appendChild(delBtn);
+                }
+            });
+        }
+
+        async function fillForm(policy) {
+            document.getElementById("policyId").value = policy.id;
+            document.getElementById("policyNumber").value = policy.policy_number;
+            document.getElementById("sumInsured").value = policy.sum_insured;
+            document.getElementById("clientId").value = policy.client_id;
+        }
+
+        async function savePolicy() {
+            const id = document.getElementById("policyId").value;
+            const policyNumber = document.getElementById("policyNumber").value;
+            const sumInsured = parseFloat(document.getElementById("sumInsured").value);
+            const clientId = parseInt(document.getElementById("clientId").value);
+
+            const data = { policy_number: policyNumber, sum_insured: sumInsured, client_id: clientId };
+            let url = "/api/policies";
+            let method = "POST";
+            if (id) {
+                url += `/${id}`;
+                method = "PUT";
+            }
+
+            const response = await fetch(url, {
+                method: method,
+                headers: { "Content-Type": "application/json", "X-Role": currentRole },
+                body: JSON.stringify(data)
+            });
+            if (response.ok) {
+                resetForm();
+                loadPolicies();
+            } else {
+                const err = await response.json();
+                alert("Помилка: " + JSON.stringify(err));
+            }
+        }
+
+        async function deletePolicy(id) {
+            if (!confirm("Видалити поліс?")) return;
+            const response = await fetch(`/api/policies/${id}`, {
+                method: "DELETE",
+                headers: { "X-Role": currentRole }
+            });
+            if (response.ok) {
+                loadPolicies();
+            } else {
+                alert("Не вдалося видалити");
+            }
+        }
+
+        function resetForm() {
+            document.getElementById("policyId").value = "";
+            document.getElementById("policyNumber").value = "";
+            document.getElementById("sumInsured").value = "";
+            document.getElementById("clientId").value = "";
+        }
+
+
+    </script>
+</body>
+</html>
